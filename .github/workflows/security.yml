@@ -53,7 +53,10 @@ jobs:
           from pathlib import Path
           import sys
 
-          approved = {"boto3==1.42.0"}
+          approved = {
+              "boto3==1.42.0"
+              "urllib3==2.8.0"
+              }
 
           dependencies = {
               line.strip()
@@ -73,15 +76,23 @@ jobs:
 
           print("Dependency validation passed.")
           PY
-
+          
+      - name: Resolve and verify dependencies
+        run: |
+          python -m venv .sca-venv
+          .sca-venv/bin/python -m pip install --only-binary=:all: -r requirements.txt
+          .sca-venv/bin/python -m pip check
+          .sca-venv/bin/python -m pip freeze > requirements-resolved.txt
+          cat requirements-resolved.txt
+          
       - name: OSV Software Composition Analysis
         run: |
           docker run --rm \
             -v "$PWD:/src:ro" \
             ghcr.io/google/osv-scanner:v2.7.1 \
             scan source \
-            --lockfile=/src/requirements.txt
-
+            --no-resolve \
+            --lockfile=/src/requirements-resolved.txt
   static-analysis:
     name: Semgrep - SAST
     runs-on: ubuntu-latest
