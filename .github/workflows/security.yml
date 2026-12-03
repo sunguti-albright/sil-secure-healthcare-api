@@ -54,7 +54,7 @@ jobs:
           import sys
 
           approved = {
-              "boto3==1.42.0"
+              "boto3==1.42.0",
               "urllib3==2.8.0"
               }
 
