@@ -1,0 +1,113 @@
+name: SIL DevSecOps Security Pipeline
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+
+  secret-scanning:
+    name: Gitleaks - Secret Scanning
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Scan Git history for credentials
+        run: |
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -v "$PWD:/repo:ro" \
+            ghcr.io/gitleaks/gitleaks:v8.30.1 \
+            git /repo --redact --verbose \
+            --log-opts="--all" --exit-code=1
+
+  dependency-security:
+    name: Dependency Validation and SCA
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Validate approved dependencies
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import sys
+
+          approved = {"boto3==1.42.0"}
+
+          dependencies = {
+              line.strip()
+              for line in Path("requirements.txt").read_text().splitlines()
+              if line.strip() and not line.strip().startswith("#")
+          }
+
+          unapproved = dependencies - approved
+
+          if unapproved:
+              print("Unapproved dependencies:", unapproved)
+              sys.exit(1)
+
+          if dependencies != approved:
+              print("Required dependency missing")
+              sys.exit(1)
+
+          print("Dependency validation passed.")
+          PY
+
+      - name: OSV Software Composition Analysis
+        run: |
+          docker run --rm \
+            -v "$PWD:/src:ro" \
+            ghcr.io/google/osv-scanner:v2.7.1 \
+            scan source \
+            --lockfile=/src/requirements.txt
+
+  static-analysis:
+    name: Semgrep - SAST
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install Semgrep
+        run: python -m pip install semgrep
+
+      - name: Scan Python source code
+        run: |
+          semgrep scan \
+            --config p/python \
+            --config p/security-audit \
+            --metrics=off \
+            --error \
+            src/
+
+      - name: Validate Python syntax
+        run: python -m compileall -q src/
