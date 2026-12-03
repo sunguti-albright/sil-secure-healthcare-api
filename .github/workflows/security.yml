@@ -119,6 +119,52 @@ jobs:
             --metrics=off \
             --error \
             src/
+  dynamic-analysis:
+    name: OWASP ZAP - DAST
+    runs-on: ubuntu-latest
+    needs:
+      - secret-scanning
+      - dependency-security
+      - static-analysis
+
+    if: github.event_name != 'pull_request'
+
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Prepare scan directory
+        run: |
+          mkdir -p zap-reports
+          cp openapi.yaml zap-reports/
+          chmod a+w zap-reports
+
+      - name: Run ZAP API passive scan
+        run: |
+          docker run --rm \
+            -v "$PWD/zap-reports:/zap/wrk/:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-api-scan.py \
+            -t /zap/wrk/openapi.yaml \
+            -f openapi \
+            -S \
+            -T 5 \
+            -r zap-report.html \
+            -J zap-report.json
+
+      - name: Upload DAST reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-security-reports
+          path: |
+            zap-reports/zap-report.html
+            zap-reports/zap-report.json
+
 
       - name: Validate Python syntax
         run: python -m compileall -q src/
