@@ -1,0 +1,64 @@
+openapi: 3.0.3
+
+info:
+  title: SIL Secure Healthcare API
+  version: 1.0.0
+  description: Healthcare and enterprise AI security demonstration
+
+servers:
+  - url: https://5mm26afk1d.execute-api.us-east-1.amazonaws.com/dev
+
+paths:
+  /patients/{patientId}:
+    get:
+      operationId: getPatient
+      parameters:
+        - name: patientId
+          in: path
+          required: true
+          schema:
+            type: string
+            default: PAT-001
+          example: PAT-001
+      responses:
+        '200':
+          description: Patient retrieved
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: Patient not found
+
+  /ai/assistant:
+    post:
+      operationId: invokeAI
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - prompt
+              properties:
+                prompt:
+                  type: string
+                  example: Explain cloud security.
+      responses:
+        '200':
+          description: AI response generated
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+security:
+  - bearerAuth: []
